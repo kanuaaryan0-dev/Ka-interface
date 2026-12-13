@@ -100,7 +100,7 @@ async function askLocalBrain(q){
  $("wikiStatus").textContent="LOCAL BRAIN READY · YOUR CHAT STAYS IN THIS BROWSER";
 }
 async function talkToKA(){const input=$("wikiInput"),q=input.value.trim();if(!q)return;input.value="";addChat(q,"user");$("wikiSearch").disabled=true;const t=q.toLowerCase();try{
- if(/^(search wikipedia|look up on wikipedia|wikipedia search)\\s*:?/i.test(q)){const clean=q.replace(/^(search wikipedia|look up on wikipedia|wikipedia search)\\s*:?\\s*/i,"").trim();if(clean)await askWikipedia(clean);else addChat("Tell me the topic you want me to search on Wikipedia.")}
+ if(/^(search wikipedia|look up on wikipedia|wikipedia search)\s*:?/i.test(q)){const clean=q.replace(/^(search wikipedia|look up on wikipedia|wikipedia search)\s*:?\s*/i,"").trim();if(clean)await askWikipedia(clean);else addChat("Tell me the topic you want me to search on Wikipedia.")}
  else{await askLocalBrain(q)}
  }catch(err){console.error("KA local brain error",err);addChat("I couldn't start the local AI brain. Your phone or browser may not have enough available memory, or the model download may have failed. You can retry LOAD KA BRAIN.");}
  finally{$("wikiSearch").disabled=false}}
