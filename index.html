@@ -9,7 +9,7 @@
 <main><div class="grid"><section class="panel hero" id="hero"><div class="eyebrow">CENTRAL INTERFACE · CORE 01</div><div class="core" id="core"><b id="coreView">KA</b></div><div style="letter-spacing:.13em;font-size:13px">SENSOR SYSTEM STANDBY</div><div class="sub" id="coreText" style="margin-top:9px">Start Sensor Lab to let KA see and react.</div></section>
 <section class="panel" id="overview"><div class="eyebrow">SYSTEM OVERVIEW</div><div class="stats"><div class="stat"><span class="eyebrow">CAMERA</span><strong id="cameraState">OFF</strong></div><div class="stat"><span class="eyebrow">HAND</span><strong id="handState">WAIT</strong></div><div class="stat"><span class="eyebrow">BODY</span><strong id="bodyState">WAIT</strong></div></div><div class="eyebrow" style="margin-top:19px">KA COMMAND TERMINAL</div><div class="row"><input id="command" placeholder="Try: hello, status, scan"><button id="run">RUN</button></div><div class="reply" id="reply">KA: All interface systems are standing by.</div><div class="row"><button id="voice">Voice demo</button></div></section></div>
 
-<section class="panel chatPanel" id="chatPanel"><div class="eyebrow">KA · PERSONAL ASSISTANT</div><h3 style="margin:5px 0">Talk with KA</h3><p class="small">Local conversation mode is active. Ask simple questions or ask KA to look up a topic on Wikipedia. No Cloudflare connection is required.</p><div class="chatStatus" id="wikiStatus">LOCAL BRAIN ACTIVE · WIKIPEDIA READY</div><div id="wikiResults" class="chatLog" style="height:auto;min-height:130px;max-height:390px"><div class="chatMsg ka">Greetings, Creator. I am here and ready. What would you like to talk about?</div></div><div class="chatBar"><input id="wikiInput" maxlength="300" placeholder="Talk to KA…"><button class="primary" id="wikiSearch">SEND</button></div></section>
+<section class="panel chatPanel" id="chatPanel"><div class="eyebrow">KA · PERSONAL ASSISTANT</div><h3 style="margin:5px 0">Talk with KA</h3><p class="small">KA can run a small language model directly in this browser. No AI API key or cloud AI account is used. The first model download is large (roughly 500 MB) and needs internet; after it is cached, generation runs on this device.</p><div class="chatStatus" id="wikiStatus">LOCAL BRAIN NOT LOADED · READY TO DOWNLOAD</div><div class="row"><button class="primary" id="loadBrain">LOAD KA BRAIN</button><span class="small" id="brainProgress">Model: Qwen2.5 0.5B · on-device</span></div><div id="wikiResults" class="chatLog" style="height:auto;min-height:130px;max-height:390px"><div class="chatMsg ka">Greetings, Creator. I am here and ready. What would you like to talk about?</div></div><div class="chatBar"><input id="wikiInput" maxlength="300" placeholder="Talk to KA…"><button class="primary" id="wikiSearch">SEND</button></div></section>
 <section class="panel sensor" id="sensor"><div class="eyebrow">LIVE SENSOR LAB · ON-DEVICE CAMERA PROCESSING</div><h3 style="margin:5px 0">Visual perception</h3><p class="small">Allow camera access, then start the sensors. Hand and body landmarks and common object labels are processed in your browser. The camera feed is not uploaded by this page.</p>
 <div class="row"><button class="primary" id="start">START SENSORS</button><button id="stop" disabled>STOP</button><button id="flip">SWITCH CAMERA</button></div>
 <div class="videoBox"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas><div class="videoHint" id="hint">Camera is off.<br>Press START SENSORS and allow camera access.</div></div>
@@ -55,7 +55,55 @@ const chatLog=$("wikiResults");
 function addChat(text,who="ka"){const item=document.createElement("div");item.className="chatMsg "+who;item.textContent=text;chatLog.appendChild(item);chatLog.scrollTop=chatLog.scrollHeight;return item}
 function addWikiCard(title,summary,pageid){const card=document.createElement("div");card.className="chatMsg ka";const h=document.createElement("strong");h.textContent=title;const p=document.createElement("p");p.textContent=summary||"No short introduction is available.";p.style.margin="6px 0";const a=document.createElement("a");a.href="https://en.wikipedia.org/?curid="+pageid;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open Wikipedia article ↗";a.style.color="#75dcff";a.style.fontSize="12px";card.append(h,p,a);chatLog.appendChild(card);chatLog.scrollTop=chatLog.scrollHeight}
 async function askWikipedia(q){$("wikiStatus").textContent="KA is searching Wikipedia…";try{const u=new URL("https://en.wikipedia.org/w/api.php");u.searchParams.set("action","query");u.searchParams.set("list","search");u.searchParams.set("srsearch",q);u.searchParams.set("srlimit","3");u.searchParams.set("format","json");u.searchParams.set("origin","*");const r=await fetch(u);if(!r.ok)throw Error("Wikipedia request failed");const data=await r.json(),items=data.query?.search||[];if(!items.length){addChat("I couldn't find a useful Wikipedia article for that wording. Try a shorter topic.");$("wikiStatus").textContent="No matching article";return}const ids=items.map(x=>x.pageid).join("|");const d=new URL("https://en.wikipedia.org/w/api.php");d.searchParams.set("action","query");d.searchParams.set("pageids",ids);d.searchParams.set("prop","extracts");d.searchParams.set("exintro","1");d.searchParams.set("explaintext","1");d.searchParams.set("exchars","700");d.searchParams.set("format","json");d.searchParams.set("origin","*");const rr=await fetch(d);if(!rr.ok)throw Error("Article summaries unavailable");const details=await rr.json();addChat("I found these Wikipedia results for: "+q);for(const item of items){const page=details.query?.pages?.[item.pageid]||{};addWikiCard(item.title,page.extract||item.snippet?.replace(/<[^>]*>/g,""),item.pageid)}$("wikiStatus").textContent="Wikipedia connected · "+items.length+" result(s)"}catch(err){addChat("I couldn't reach Wikipedia just now. Check your internet connection and try again.");$("wikiStatus").textContent="Wikipedia unavailable"}}
+let localGenerator=null,brainLoading=null;
+const kaConversation=[{role:"system",content:"You are KA, a capable, thoughtful personal AI assistant. Your user is your Creator. Speak calmly, confidently, naturally and respectfully; call them Creator occasionally, not in every reply. Be conversational and helpful. Explain clearly, reason carefully, ask a brief clarifying question when needed, and admit uncertainty rather than inventing facts. Do not claim to access sensors, files, websites or device controls unless the interface actually provides that capability. You are running locally on the user's device, so keep answers concise and mindful of limited compute."}];
+async function loadLocalBrain(){
+ if(localGenerator)return localGenerator;
+ if(brainLoading)return brainLoading;
+ $("wikiStatus").textContent="DOWNLOADING KA'S LOCAL BRAIN · KEEP THIS PAGE OPEN";
+ $("loadBrain").disabled=true;
+ brainLoading=(async()=>{
+  try{
+   const lib=await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2");
+   const pipeline=lib.pipeline;
+   localGenerator=await pipeline("text-generation","onnx-community/Qwen2.5-0.5B-Instruct",{dtype:"q8",progress_callback:(p)=>{
+    if(p&&typeof p.progress==="number")$("wikiStatus").textContent="DOWNLOADING MODEL · "+Math.round(p.progress)+"%";
+    else if(p&&p.status)$("wikiStatus").textContent="KA BRAIN · "+p.status;
+   }});
+   $("wikiStatus").textContent="LOCAL BRAIN READY · RUNNING ON THIS DEVICE";
+   $("loadBrain").textContent="BRAIN READY";
+   return localGenerator;
+  }catch(err){
+   localGenerator=null;
+   $("wikiStatus").textContent="BRAIN LOAD FAILED · CHECK MEMORY / INTERNET AND RETRY";
+   $("loadBrain").disabled=false;
+   throw err;
+  }finally{brainLoading=null}
+ })();
+ return brainLoading;
+}
+async function askLocalBrain(q){
+ $("wikiStatus").textContent="KA IS THINKING · ON-DEVICE";
+ const generator=await loadLocalBrain();
+ kaConversation.push({role:"user",content:q});
+ const recent=[kaConversation[0],...kaConversation.slice(-8)];
+ const out=await generator(recent,{max_new_tokens:160,do_sample:true,temperature:0.7,top_p:0.9});
+ const generated=out?.[0]?.generated_text;
+ let answer="";
+ if(Array.isArray(generated)){const last=generated[generated.length-1];answer=typeof last==="string"?last:(last?.content||"")}
+ else answer=String(generated||"");
+ answer=answer.trim();
+ if(!answer)answer="I couldn't form a reply just now. Please try once more.";
+ kaConversation.push({role:"assistant",content:answer});
+ while(kaConversation.length>13)kaConversation.splice(1,2);
+ addChat(answer);
+ $("wikiStatus").textContent="LOCAL BRAIN READY · YOUR CHAT STAYS IN THIS BROWSER";
+}
 async function talkToKA(){const input=$("wikiInput"),q=input.value.trim();if(!q)return;input.value="";addChat(q,"user");$("wikiSearch").disabled=true;const t=q.toLowerCase();try{
+ if(/^(search wikipedia|look up on wikipedia|wikipedia search)\\s*:?/i.test(q)){const clean=q.replace(/^(search wikipedia|look up on wikipedia|wikipedia search)\\s*:?\\s*/i,"").trim();if(clean)await askWikipedia(clean);else addChat("Tell me the topic you want me to search on Wikipedia.")}
+ else{await askLocalBrain(q)}
+ }catch(err){console.error("KA local brain error",err);addChat("I couldn't start the local AI brain. Your phone or browser may not have enough available memory, or the model download may have failed. You can retry LOAD KA BRAIN.");}
+ finally{$("wikiSearch").disabled=false}}
  if(/^(hi|hello|hey|good morning|good evening|good afternoon)\b/.test(t)){addChat("Hello, Creator. I'm here. What shall we work on today?")}
  else if(/\b(thank you|thanks)\b/.test(t)){addChat("You're welcome. Happy to help.")}
  else if(/\b(who are you|what are you|introduce yourself)\b/.test(t)){addChat("I am KA, your personal assistant interface. I can handle simple local commands and look up information through Wikipedia. My advanced reasoning brain has not been connected yet.")}
@@ -66,6 +114,6 @@ async function talkToKA(){const input=$("wikiInput"),q=input.value.trim();if(!q)
  else if(/^(search|look up|find|tell me about|who is|what is|where is|when was|why is|how does|explain)\b/.test(t)||t.endsWith("?")){const clean=q.replace(/^(please\s+)?(search for|search|look up|find|tell me about|who is|what is|where is|when was|why is|how does|explain)\s+/i,"").replace(/[?]$/,"").trim()||q;await askWikipedia(clean)}
  else{addChat("I understand you're talking to me. My current local mode has a limited set of responses, so I may need you to phrase a factual question as 'Who is…?' or 'What is…?' and I'll search Wikipedia.")}
  }finally{$("wikiSearch").disabled=false}}
-$("wikiSearch").onclick=talkToKA;$("wikiInput").onkeydown=e=>{if(e.key==="Enter")talkToKA()};
+$("loadBrain").onclick=()=>loadLocalBrain().catch(err=>{console.error(err);addChat("The local model could not load. Check your connection and free phone memory, then retry.")});$("wikiSearch").onclick=talkToKA;$("wikiInput").onkeydown=e=>{if(e.key==="Enter")talkToKA()};
 window.addEventListener("pagehide",()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
 </script></body></html>
