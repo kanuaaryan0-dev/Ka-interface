@@ -104,16 +104,7 @@ async function talkToKA(){const input=$("wikiInput"),q=input.value.trim();if(!q)
  else{await askLocalBrain(q)}
  }catch(err){console.error("KA local brain error",err);addChat("I couldn't start the local AI brain. Your phone or browser may not have enough available memory, or the model download may have failed. You can retry LOAD KA BRAIN.");}
  finally{$("wikiSearch").disabled=false}}
- if(/^(hi|hello|hey|good morning|good evening|good afternoon)\b/.test(t)){addChat("Hello, Creator. I'm here. What shall we work on today?")}
- else if(/\b(thank you|thanks)\b/.test(t)){addChat("You're welcome. Happy to help.")}
- else if(/\b(who are you|what are you|introduce yourself)\b/.test(t)){addChat("I am KA, your personal assistant interface. I can handle simple local commands and look up information through Wikipedia. My advanced reasoning brain has not been connected yet.")}
- else if(/\b(how are you)\b/.test(t)){addChat("Systems are steady. I'm ready whenever you are.")}
- else if(/\b(help|what can you do|commands)\b/.test(t)){addChat("I can chat about simple things, tell you the interface status, and search Wikipedia. Try asking: 'What is black hole?' or 'Who is Albert Einstein?'")}
- else if(/\b(status|are you online)\b/.test(t)){addChat("My interface is online. Local conversation mode is active, and Wikipedia search is available.")}
- else if(/\b(time|date)\b/.test(t)){addChat("Your device shows: "+new Date().toLocaleString()+".")}
- else if(/^(search|look up|find|tell me about|who is|what is|where is|when was|why is|how does|explain)\b/.test(t)||t.endsWith("?")){const clean=q.replace(/^(please\s+)?(search for|search|look up|find|tell me about|who is|what is|where is|when was|why is|how does|explain)\s+/i,"").replace(/[?]$/,"").trim()||q;await askWikipedia(clean)}
- else{addChat("I understand you're talking to me. My current local mode has a limited set of responses, so I may need you to phrase a factual question as 'Who is…?' or 'What is…?' and I'll search Wikipedia.")}
- }finally{$("wikiSearch").disabled=false}}
+
 $("loadBrain").onclick=()=>loadLocalBrain().catch(err=>{console.error(err);addChat("The local model could not load. Check your connection and free phone memory, then retry.")});$("wikiSearch").onclick=talkToKA;$("wikiInput").onkeydown=e=>{if(e.key==="Enter")talkToKA()};
 window.addEventListener("pagehide",()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});
 </script></body></html>
